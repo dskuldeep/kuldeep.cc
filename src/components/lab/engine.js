@@ -425,17 +425,18 @@ on(layer, 'click', e => {
   const pj = e.target.closest('[data-project]'); if (pj) { opts.openProject(+pj.dataset.project); return; }
   const a = e.target.closest('a[href^="/"]'); if (a && !e.metaKey && !e.ctrlKey && !e.shiftKey) { e.preventDefault(); opts.navigate(a.getAttribute('href')); }
 });
-const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(); let downX = null, downX0 = 0, moved = 0;
+const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(); let downX = null, downX0 = 0, moved = 0, dragSlop = 8;
 const hitAt = (x, y) => { ndc.set(x / innerWidth * 2 - 1, -(y / innerHeight * 2 - 1)); ray.setFromCamera(ndc, camera); const h = ray.intersectObjects(pick, false)[0]; return h && h.object.userData.owner; };
 on(window, 'pointermove', e => {
   mouse.x = e.clientX / innerWidth * 2 - 1; mouse.y = e.clientY / innerHeight * 2 - 1;
   if (downX != null) { dragX += (e.clientX - downX) * .0015; moved += Math.abs(e.clientX - downX); downX = e.clientX; }
-  if (e.target !== opts.canvas) return; const o = hitAt(e.clientX, e.clientY); hover(o && o.userData.base !== undefined ? o : null); hoverAgent(o && o.userData.agent ? o : null); opts.canvas.style.cursor = o && !o.userData.agent ? 'pointer' : '';
+  if (e.target !== opts.canvas || e.pointerType !== 'mouse') return; const o = hitAt(e.clientX, e.clientY); hover(o && o.userData.base !== undefined ? o : null); hoverAgent(o && o.userData.agent ? o : null); opts.canvas.style.cursor = o && !o.userData.agent ? 'pointer' : '';
 });
-on(opts.canvas, 'pointerleave', () => { hover(null); hoverAgent(null); });
-on(opts.canvas, 'pointerdown', e => { downX = downX0 = e.clientX; moved = 0; });
+// mouse only: on touch, pointerleave fires right after every tap and used to wipe the title the tap had just shown
+on(opts.canvas, 'pointerleave', e => { if (e.pointerType === 'mouse') { hover(null); hoverAgent(null); } });
+on(opts.canvas, 'pointerdown', e => { downX = downX0 = e.clientX; moved = 0; dragSlop = e.pointerType === 'mouse' ? 8 : 18; });
 on(window, 'pointerup', e => {
-  const dx = e.clientX - downX0, wasDrag = moved > 8; downX = null;
+  const dx = e.clientX - downX0, wasDrag = moved > dragSlop; downX = null;
   if (e.target !== opts.canvas) return;
   if (wasDrag) { if (Math.abs(dx) > 70) opts.walk(dx < 0 ? 1 : -1); return; }
   const o = hitAt(e.clientX, e.clientY); if (!o) { hover(null); hoverAgent(null); return; }
