@@ -28,8 +28,10 @@ Publishing is instant: no rebuilds.
 - **Lab layer**: `src/components/lab/` puts the public site inside a 3D lab bench
   (three.js, pmndrs postprocessing, GSAP; styles in `src/app/lab.css`). `engine.js` builds the
   scene from `/api/lab` (`src/lib/lab.ts`), so posts and projects added in /admin appear as
-  notebooks and bell jars on the next load. Each URL is a camera stop; item pages open in a sheet
-  over the scene. The server still renders every page as plain HTML for SEO. Bots, reduced-motion
+  notebooks and bell jars on the next load. The walk starts at the left end of the bench and goes
+  section by section (Start, Writing, Data, Experiment, Projects, About); Next/Back, arrow keys,
+  scroll and swipe step through each section's items before moving on. Each section is a URL;
+  item pages open in a sheet over the scene. The server still renders every page as plain HTML for SEO. Bots, reduced-motion
   users, browsers without WebGL2 and anyone who picks "Plain view" get the plain site
   (`LAB_BOOT` in `stations.ts` decides before first paint).
 

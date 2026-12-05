@@ -17,8 +17,8 @@ import { STATION_X } from './stations';
 /**
  * @typedef {import('@/lib/lab').LabData} LabData
  * @typedef {import('./stations').Station} Station
- * @typedef {{ station: Station, post?: string, dataset?: number }} LabRoute
- * @typedef {{ setRoute(r: LabRoute): void, setSheet(open: boolean, side: 'right' | 'bottom', size: number): void, dispose(): void }} Lab
+ * @typedef {{ station: Station, post?: string, dataset?: number, project?: number, open?: boolean }} LabRoute
+ * @typedef {{ setRoute(r: LabRoute): void, setStep(k: number): void, setSheet(open: boolean, side: 'right' | 'bottom', size: number): void, dispose(): void }} Lab
  * @typedef {{ canvas: HTMLCanvasElement, layer: HTMLElement, data: LabData, reducedMotion: boolean, navigate(href: string): void, openProject(id: number): void, walk(dir: 1 | -1): void }} LabOptions
  */
 
@@ -42,7 +42,7 @@ let scene, camera, composer, dof, CAM, LAMP, spot, bulbMat, dust, P, screen = nu
 const pick = [], jars = [], books = [], bells = [];
 const mouse = { x: 0, y: 0, sx: 0, sy: 0 }; let dragX = 0;
 const view = { offX: 0, offY: 0 };
-let station = null, focus = { post: null, dataset: null }, sheetOpen = false, disposed = false, raf = 0;
+let station = null, focus = { post: null, dataset: null, project: null, open: false }, sheetOpen = false, disposed = false, raf = 0;
 const killers = [];
 const on = (t, ev, fn, o) => { t.addEventListener(ev, fn, o); killers.push(() => t.removeEventListener(ev, fn, o)); };
 
@@ -279,7 +279,7 @@ const tag = (stations, at, kind, html, o = {}) => {
   const t = { el, stations, at: new THREE.Vector3(...at), obj: o.obj || null, dy: o.dy || 0, order: o.order || 0, sheet: !!o.sheet }; TAGS.push(t); return t;
 };
 const VIEWS = {
-  home: { p: [1.6, 4.0, 12.6], t: [1.6, 0.8, -0.8], f: 34 },
+  home: { p: [-11.4, 3.9, 8.6], t: [-1.2, 0.3, -0.9], f: 40 },
   writing: { p: [-5.6, 3.3, 4.6], t: [-5.6, 0.1, -0.1], f: 32 },
   data: { p: [-1.5, 2.6, 4.6], t: [-1.5, 0.6, -0.2], f: 32 },
   robots: { p: [2.8, 4.0, 5.4], t: [2.8, 0.85, -0.1], f: 38 },
@@ -287,15 +287,14 @@ const VIEWS = {
   about: { p: [9.25, 1.5, 2.9], t: [9.2, 0.8, 0], f: 30 },
 };
 const buildTags = () => {
-  tag(['home'], [1.6, 2.15, -1.6], 'sign', `<p class="lab-h1">${esc(D.name)}</p><p>${esc(D.tagline)}</p><span>${esc(D.role)} · this is the lab</span>`);
-  [['writing', '/writing', 'Notebooks', `${D.posts.length} essays`, [-5.6, .55, -.1]], ['data', '/data', 'Specimens', `${D.datasets.length} open datasets`, [-1.5, 1.35, -.2]], ['robots', D.robots.path, 'Collider', 'run an experiment', [2.8, .95, -.2]], ['projects', '/projects', 'Bell jars', `${D.projects.length} projects`, [6.4, 1.15, 0]], ['about', '/about', 'Badge', 'about me', [9.2, 1.35, 0]]]
-    .forEach(([, href, name, sub, at], i) => tag(['home'], at, 'marker', `<a href="${href}"><b>${name}</b><span>${sub}</span></a>`, { order: i + 1 }));
+  tag(['home'], [-4.2, 3.0, -2.2], 'sign', `<p class="lab-h1">${esc(D.name)}</p><p>${esc(D.tagline)}</p><span>${esc(D.role)} · welcome to the lab</span>`);
+  [['writing', '/writing', 'Writing', `${D.posts.length} notebooks`, [-5.6, .55, -.1]], ['data', '/data', 'Data', `${D.datasets.length} specimen jars`, [-1.5, 1.35, -.2]], ['robots', D.robots.path, 'Experiment', 'the particle collider', [2.8, .95, -.2]], ['projects', '/projects', 'Projects', `${D.projects.length} bell jars`, [6.4, 1.95, 0]], ['about', '/about', 'About', 'the lab badge', [9.2, .75, 0]]]
+    .forEach(([, href, name, sub, at], i) => tag(['home'], at, 'marker', `<a href="${href}"><b><em>${i + 1}</em>${name}</b><span>${sub}</span></a>`, { order: i + 1 }));
   tag(['writing'], [-5.6, .9, -1.7], 'head', `<b>Notebooks</b>`);
   books.forEach((b, i) => { const p = D.posts[i]; tag(['writing'], [0, 0, 0], 'label book', `<a href="/writing/${esc(p.slug)}" data-b="${i}"><b>${esc(p.title)}</b><span>${esc(p.kind)}</span></a>`, { obj: b, dy: .22, order: i + 1, cls: i === 0 ? 'hot' : '' }); });
   tag(['data'], [-1.5, 1.5, -1.0], 'head', `<b>Specimens</b>`);
   jars.forEach((j, i) => { const s = D.datasets[i]; tag(['data'], [0, 0, 0], 'label jar', `<a href="${esc(s.path)}" data-j="${i}" aria-label="${esc(s.title)}, ${s.records} records"><b>${s.records.toLocaleString('en-US')}</b><span>${esc(s.title)}${i == RI ? ' · run it' : ''}</span></a>`, { obj: j, dy: 1.12 + (i < 5 ? .12 : 0), order: i + 1, cls: i == RI ? 'hot' : '' }); });
   tag(['robots'], [2.8, 1.75, -1.25], 'readout', `<p class="k">Experiment · robots.txt study</p><b class="big" data-num>${fmt(STEPS[0].n)}</b><p data-cap>${esc(STEPS[0].caption)}</p>`, { sheet: true });
-  tag(['robots'], [2.8, .08, 1.5], 'console', `<div class="steps" role="group" aria-label="Sort the particles">${STEPS.map((s, i) => `<button type="button" data-k="${i}" aria-pressed="${i == 0}">${esc(s.label)}</button>`).join('')}</div>`, { order: 2, sheet: true });
   bells.forEach((b, i) => { const p = D.projects[i]; tag(['projects'], [0, 0, 0], 'label bell', `<button type="button" data-project="${p.id}"><b>${esc(p.title)}</b><span>${esc((p.description || '').slice(0, 90))}</span></button>`, { obj: b, dy: 1.0 * b.scale.y, order: i + 1 }); });
 };
 const V3 = new THREE.Vector3();
@@ -308,8 +307,9 @@ const placeTags = () => {
     let x = (V3.x * .5 + .5) * w, y = (-V3.y * .5 + .5) * h, hide = V3.z > 1;
     const bh = t.el.lastElementChild.offsetHeight;
     if (cl.contains('marker')) { if (x < 50 || x > w - 50) hide = true; }
-    else if (cl.contains('label')) { x = Math.max(70, Math.min(w - 70, x)); y = Math.max(170, Math.min(h - 110, y)); }
+    else if (cl.contains('label')) { x = Math.max(70, Math.min(w - 70, x)); y = Math.max(bh + (small ? 120 : 136), Math.min(h - 160, y)); }
     if (cl.contains('sign') || cl.contains('head') || cl.contains('readout')) y = Math.max(y, bh + (small ? 84 : 110));
+    if (cl.contains('sign')) { const bw2 = t.el.lastElementChild.offsetWidth / 2; x = Math.max(bw2 + 8, Math.min(w - bw2 - 8, x)); }
     if (cl.contains('console')) y = Math.min(y, h - bh - (small ? 84 : 96) - view.offY * 2);
     t.el.style.transform = `translate3d(${x.toFixed(1)}px,${y.toFixed(1)}px,0)`; t.el.style.visibility = hide ? 'hidden' : '';
   }
@@ -323,17 +323,24 @@ const hideTags = () => TAGS.forEach(t => { if (t.el.classList.contains('on')) hi
 let tl = null, first = true;
 const viewFor = () => {
   const b = focus.post != null ? books.find(x => x.userData.slug === focus.post) : null;
+  // browsing: stay at the stop and turn towards the item; reading: come close
+  const near = (o, V) => { const p = o.position; return { p: [p.x * .55 + V.p[0] * .45, V.p[1] - .15, V.p[2] - .3], t: [p.x, V.t[1], p.z * .5 + V.t[2] * .5], f: V.f - 1 }; };
+  if (b && !focus.open) return near(b, VIEWS.writing);
   if (b) { const p = b.position; return { p: [p.x + .7, 2.6, p.z + 3.9], t: [p.x, .4, p.z], f: 32 }; }
   const j = focus.dataset != null && station === 'data' ? jars[focus.dataset] : null;
+  if (j && !focus.open) return near(j, VIEWS.data);
   if (j) { const p = j.position; return { p: [p.x + .3, 1.9, p.z + 2.9], t: [p.x, .55, p.z], f: 30 }; }
+  const bj = focus.project != null && station === 'projects' ? bells[focus.project] : null;
+  if (bj && !focus.open) return near(bj, VIEWS.projects);
+  if (bj) { const p = bj.position; return { p: [p.x + .2, 1.5, p.z + 2.6], t: [p.x, .45, p.z], f: 32 }; }
   return VIEWS[station];
 };
-const moveCamera = () => {
-  const v = viewFor(), dur = first ? (RM ? 0 : 3.6) : DUR;
-  if (tl) tl.kill(); tl = gsap.timeline(); hideTags();
+const moveCamera = near => {
+  const v = viewFor(), dur = first ? (RM ? 0 : 3.6) : near ? (RM ? 0 : 1.1) : DUR;
+  if (tl) tl.kill(); tl = gsap.timeline(); if (!near) hideTags();
   const st = { k: 0 }, p0 = CAM.p.clone(), t0 = CAM.t.clone(), f0 = CAM.f, p1 = new THREE.Vector3(...v.p), t1 = new THREE.Vector3(...v.t), dist = p0.distanceTo(p1);
   tl.to(st, { k: 1, duration: dur, ease: first ? 'expo.inOut' : 'power3.inOut', onUpdate() { const k = st.k; CAM.p.lerpVectors(p0, p1, k); CAM.t.lerpVectors(t0, t1, k); CAM.p.y += Math.sin(Math.PI * k) * Math.min(1.2, dist * .13); CAM.f = f0 + (v.f - f0) * k + Math.sin(Math.PI * k) * (dist > .5 ? 5 : 0); } }, 0);
-  tl.add(showTags, RM ? 0 : dur * (first ? .7 : .62));
+  if (!near) tl.add(showTags, RM ? 0 : dur * (first ? .7 : .62)); else gsap.delayedCall(RM ? 0 : .3, showTags);
   const lx = STATION_X[station];
   gsap.to(LAMP.position, { x: lx, duration: dur * 1.15, ease: 'power2.inOut' });
   if (Math.abs(LAMP.position.x - lx) > .3) gsap.fromTo(LAMP.rotation, { z: 0 }, { z: RM ? 0 : (lx > LAMP.position.x ? -.12 : .12), duration: dur * .45, ease: 'power2.out', yoyo: true, repeat: 1 });
@@ -342,11 +349,17 @@ const moveCamera = () => {
 };
 const setRoute = r => {
   const prev = station, prevFocus = { ...focus };
-  station = r.station; focus = { post: r.post ?? null, dataset: r.dataset ?? null };
-  if (prev === station && prevFocus.post === focus.post && prevFocus.dataset === focus.dataset) return;
-  const dur = moveCamera();
-  books.forEach(b => { const o = focus.post != null && b.userData.slug === focus.post; gsap.to(b.userData.inner.position, { y: o ? .38 : 0, duration: RM ? 0 : 1.3, ease: 'power3.inOut', delay: o ? dur * .4 : 0 }); gsap.to(b.userData.inner.rotation, { x: o ? .7 : 0, duration: RM ? 0 : 1.3, ease: 'power3.inOut', delay: o ? dur * .4 : 0 }); });
-  jars.forEach((j, i) => { if (i !== RI) gsap.to(j.userData, { lift: station === 'data' && focus.dataset === i ? .14 : 0, duration: RM ? 0 : .8, ease: 'power3.out', delay: dur * .5 }); });
+  station = r.station; focus = { post: r.post ?? null, dataset: r.dataset ?? null, project: r.project ?? null, open: !!r.open };
+  if (prev === station && prevFocus.post === focus.post && prevFocus.dataset === focus.dataset && prevFocus.project === focus.project && prevFocus.open === focus.open) return;
+  const near = prev === station;
+  const dur = moveCamera(near);
+  const fo = focus.post != null ? books.find(b => b.userData.slug === focus.post) : focus.dataset != null && station === 'data' ? jars[focus.dataset] : focus.project != null && station === 'projects' ? bells[focus.project] : null;
+  TAGS.forEach(t => { if (t.obj) t.el.classList.toggle('sel', t.obj === fo); });
+  layer.classList.toggle('has-sel', !!fo);
+  books.forEach(b => gsap.to(b.userData, { lift: !focus.open && b === fo ? .12 : 0, duration: RM ? 0 : .7, ease: 'power3.out' }));
+  bells.forEach((b, i) => gsap.to(b.userData, { lift: station === 'projects' && focus.project === i ? .1 : 0, duration: RM ? 0 : .8, ease: 'power3.out' }));
+  books.forEach(b => { const o = focus.open && focus.post != null && b.userData.slug === focus.post; gsap.to(b.userData.inner.position, { y: o ? .38 : 0, duration: RM ? 0 : 1.3, ease: 'power3.inOut', delay: o && !near ? dur * .4 : 0 }); gsap.to(b.userData.inner.rotation, { x: o ? .7 : 0, duration: RM ? 0 : 1.3, ease: 'power3.inOut', delay: o && !near ? dur * .4 : 0 }); });
+  jars.forEach((j, i) => { if (i !== RI) gsap.to(j.userData, { lift: station === 'data' && focus.dataset === i ? .14 : 0, duration: RM ? 0 : .8, ease: 'power3.out', delay: near ? 0 : dur * .5 }); });
   const rl = jars[RI].userData.liq;
   if (station === 'robots' && prev !== 'robots') {
     if (prev === 'data') pour(dur); else { P.state = 'orbit'; gsap.delayedCall(RM ? 0 : dur * .9, () => sortTo(0)); }
@@ -467,6 +480,7 @@ raf = requestAnimationFrame(loop);
 
 return {
   setRoute,
+  setStep: k => sortTo(k),
   setSheet,
   dispose() {
     disposed = true; cancelAnimationFrame(raf); killers.forEach(k => k()); if (tl) tl.kill(); gsap.globalTimeline.clear();
