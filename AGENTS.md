@@ -18,5 +18,11 @@ This version has breaking changes — APIs, conventions, and file structure may 
   invalidation in the admin actions.
 - **Dev-proxy quirk**: returning HTTP 401 from a route handler crashes the vinext 0.0.41 dev
   server. Use 403 for unauthenticated API responses.
-- **Design system**: black & white only; Inter Tight/Inter; type roles in `src/app/globals.css`
-  (`.statement`, `.index-list`, `.article`, `.meta`). No colors, cards, or shadows.
+- **Design system**: page content (the plain view and the sheet) stays black & white;
+  Inter Tight/Inter; type roles in `src/app/globals.css` (`.statement`, `.index-list`, `.article`,
+  `.meta`). No colors, cards, or shadows there.
+- **Lab layer** (approved Dec 2026): public pages also render as a 3D lab, `src/components/lab/`
+  + `src/app/lab.css`. The scene may use color, light and depth. Rules: every page must still
+  server-render as plain HTML; scene content comes from `/api/lab` (D1), never hardcoded, so
+  admin changes show up without a deploy; new public routes need a mapping in `routeOf()`
+  (`stations.ts`). `engine.js` is plain JS with JSDoc because eslint bans `@ts-nocheck`.

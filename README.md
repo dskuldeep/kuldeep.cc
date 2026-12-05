@@ -1,7 +1,7 @@
 # kuldeep.cc
 
 Personal site, journal and data hub, with a built-in CMS and an agent publishing endpoint.
-Black-and-white typographic design. Next.js 16 App Router running on Cloudflare Workers via
+Public pages render as a 3D "lab" (three.js + GSAP) over plain, server-rendered HTML. Next.js 16 App Router running on Cloudflare Workers via
 [vinext](https://github.com/cloudflare/vinext), with content in Cloudflare D1 and media in R2.
 Publishing is instant: no rebuilds.
 
@@ -23,8 +23,15 @@ Publishing is instant: no rebuilds.
 - **Editor**: Milkdown Crepe WYSIWYG (markdown in/out) with a raw-markdown fallback toggle.
 - **Fonts**: Inter Tight (display) and Inter (text), self-hosted as woff2 in `public/fonts/`
   and declared with `@font-face` in `src/app/globals.css`. No `next/font/google`.
-- **Design system**: black and white only. Type roles (`.statement`, `.index-list`, `.article`,
-  `.meta`) live in `src/app/globals.css`. No colors, cards or shadows.
+- **Design system**: page content stays black and white. Type roles (`.statement`, `.index-list`,
+  `.article`, `.meta`) live in `src/app/globals.css`.
+- **Lab layer**: `src/components/lab/` puts the public site inside a 3D lab bench
+  (three.js, pmndrs postprocessing, GSAP; styles in `src/app/lab.css`). `engine.js` builds the
+  scene from `/api/lab` (`src/lib/lab.ts`), so posts and projects added in /admin appear as
+  notebooks and bell jars on the next load. Each URL is a camera stop; item pages open in a sheet
+  over the scene. The server still renders every page as plain HTML for SEO. Bots, reduced-motion
+  users, browsers without WebGL2 and anyone who picks "Plain view" get the plain site
+  (`LAB_BOOT` in `stations.ts` decides before first paint).
 
 ## Routes
 
