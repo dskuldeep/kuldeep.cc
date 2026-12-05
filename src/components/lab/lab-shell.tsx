@@ -22,13 +22,13 @@ function setLabClass(on: boolean) {
 
 type Item = { title: string; sub?: string; href?: string; project?: number };
 
-const NOUN: Partial<Record<Station, string>> = { writing: "notebooks", data: "datasets", robots: "steps", projects: "projects" };
+const NOUN: Partial<Record<Station, string>> = { writing: "essays", data: "datasets", projects: "projects" };
 
 /** The things to browse at each stop, in the order they sit on the bench. */
 function itemsOf(station: Station, data: LabData | null): Item[] {
   if (!data) return [];
   if (station === "writing") return data.posts.map((p) => ({ title: p.title, sub: p.kind, href: `/writing/${p.slug}` }));
-  if (station === "data") return data.datasets.map((d) => ({ title: d.title, sub: `${d.records.toLocaleString("en-US")} records`, href: d.path }));
+  if (station === "data") return data.datasets.map((d) => ({ title: d.title, href: d.path }));
   if (station === "robots") return data.robots.steps.map((s) => ({ title: s.label, sub: s.caption }));
   if (station === "projects") return data.projects.map((p) => ({ title: p.title, sub: p.description || undefined, project: p.id }));
   return [];
@@ -62,7 +62,6 @@ export function LabShell({
   const sheetRef = useRef<HTMLDivElement>(null);
   const labRef = useRef<Lab | null>(null);
 
-  const [pick, setPick] = useState<number | null>(null);
   const arriveCollapsed = useRef(false);
 
   const walkIndex = Math.max(0, WALK.findIndex((w) => w.station === route.station));
@@ -70,7 +69,7 @@ export function LabShell({
   const sheetOpen = mode === "lab" && (route.item || project !== null) && !collapsed;
   const items = useMemo(() => itemsOf(route.station, data), [route.station, data]);
 
-  // Which item of this stop is in front of the camera: the open page's, else the one being browsed.
+  // Which item of this stop has its page open (the camera comes close to it).
   const routeIdx = useMemo(() => {
     if (!data) return null;
     if (route.post) {
@@ -85,34 +84,9 @@ export function LabShell({
     return null;
   }, [data, route, project]);
   const reading = routeIdx !== null;
-  const cur = routeIdx ?? pick ?? (route.station === "robots" ? 0 : null);
+  const cur = routeIdx;
 
   const go = useCallback((href: string) => router.push(href, { scroll: false }), [router]);
-
-  /** Show item i of this stop: open it when a page of this stop is already open, else bring it into view. */
-  const showItem = useCallback(
-    (i: number | null, open: boolean) => {
-      const it = i === null ? null : items[i];
-      if (route.station === "robots") {
-        setPick(i);
-        labRef.current?.setStep(i ?? 0);
-        return;
-      }
-      if (!it) {
-        setPick(null);
-        if (project !== null) setProject(null);
-        else if (route.item) go(WALK[walkIndex].href);
-        return;
-      }
-      setPick(i);
-      if (!open) return;
-      if (it.project !== undefined) {
-        setCollapsed(false);
-        setProject(it.project);
-      } else if (it.href) go(it.href);
-    },
-    [items, route.station, route.item, project, walkIndex, go],
-  );
 
   const toSection = useCallback(
     (k: number) => {
@@ -125,32 +99,15 @@ export function LabShell({
     [pathname, go],
   );
 
-  /** One step along the bench: through this stop's items, then on to the next stop. */
-  const walk = useCallback(
-    (dir: 1 | -1) => {
-      const base = route.station === "robots" ? 0 : -1;
-      const at = cur ?? base;
-      if (dir > 0) {
-        if (at + 1 < items.length) showItem(at + 1, reading);
-        else if (walkIndex < WALK.length - 1) toSection(walkIndex + 1);
-      } else if (at > base) showItem(at - 1 === base ? null : at - 1, reading && at - 1 > base);
-      else if (walkIndex > 0) toSection(walkIndex - 1);
-    },
-    [route.station, cur, items.length, reading, walkIndex, showItem, toSection],
-  );
+  /** Scroll, swipe, arrow keys and the walk bar move from section to section; items are hovered and clicked in the scene. */
+  const walk = useCallback((dir: 1 | -1) => toSection(walkIndex + dir), [walkIndex, toSection]);
   const walkRef = useRef(walk);
   walkRef.current = walk;
-  const openRef = useRef<(() => void) | null>(null);
 
-  const atStart = walkIndex === 0 && cur === null;
+  const atStart = walkIndex === 0;
   const atEnd = walkIndex === WALK.length - 1;
-  const lastItem = (cur ?? (route.station === "robots" ? 0 : -1)) >= items.length - 1;
-  const nextLabel = lastItem ? (WALK[walkIndex + 1]?.name ?? "End") : "Next";
-  const firstItem = cur === null || (route.station === "robots" && cur === 0);
-  const prevLabel = firstItem ? (WALK[walkIndex - 1]?.name ?? "") : "Back";
-  const curItem = cur !== null ? items[cur] : undefined;
-  const canOpen = !!curItem && !reading && (curItem.href !== undefined || curItem.project !== undefined);
-  openRef.current = canOpen && cur !== null ? () => showItem(cur, true) : null;
+  const nextLabel = WALK[walkIndex + 1]?.name ?? "End";
+  const prevLabel = WALK[walkIndex - 1]?.name ?? "";
 
   // Decide the mode once on the client (the boot script already chose before paint).
   useEffect(() => {
@@ -231,21 +188,12 @@ export function LabShell({
     });
   }, [ready, route.station, cur, reading, data]);
 
-  // A new page opens the sheet fully (or as a pill, when walked into on a phone);
-  // a new stop closes any project card and starts its items from the top.
-  const lastStation = useRef(route.station);
+  // A new page opens the sheet fully (or as a pill, when walked into on a phone); a new stop closes any project card.
   useEffect(() => {
     setCollapsed(arriveCollapsed.current);
     arriveCollapsed.current = false;
     setProject(null);
-    if (lastStation.current !== route.station) setPick(null);
-    lastStation.current = route.station;
-  }, [pathname, route.station]);
-
-  // Keep browsing from the page that was open after it closes.
-  useEffect(() => {
-    if (routeIdx !== null && route.station !== "projects") setPick(routeIdx);
-  }, [routeIdx, route.station]);
+  }, [pathname]);
 
   // Sheet → frame the scene in the space it leaves.
   useEffect(() => {
@@ -266,15 +214,10 @@ export function LabShell({
         if (project !== null) setProject(null);
         else if (route.item && WALK[walkIndex].href === pathname) setCollapsed(true);
         else if (route.item) go(WALK[walkIndex].href);
-        else if (pick !== null && route.station !== "robots") setPick(null);
         return;
       }
       if (inSheet(e.target) || sheetOpen) return;
-      if (e.key === "Enter" && openRef.current) {
-        e.preventDefault();
-        openRef.current();
-        return;
-      }
+
       if (["ArrowRight", "ArrowDown", "PageDown"].includes(e.key)) {
         e.preventDefault();
         walkRef.current(1);
@@ -301,7 +244,7 @@ export function LabShell({
       removeEventListener("keydown", onKey);
       removeEventListener("wheel", onWheel);
     };
-  }, [mode, route.item, route.station, project, pick, sheetOpen, walkIndex, pathname, go]);
+  }, [mode, route.item, project, sheetOpen, walkIndex, pathname, go]);
 
   const togglePlain = () => {
     const toLab = mode !== "lab";
@@ -361,25 +304,13 @@ export function LabShell({
             </button>
             <div className="lab-where" aria-live="polite">
               <small>
-                {here.name}
-                {items.length > 0 && cur !== null ? ` · ${cur + 1} of ${items.length}` : items.length > 0 ? ` · ${items.length} ${NOUN[route.station] ?? "items"}` : ""}
+                {walkIndex + 1} / {WALK.length}
+                {items.length > 0 && NOUN[route.station] ? ` · ${items.length} ${NOUN[route.station]}` : ""}
               </small>
-              <b>{curItem ? curItem.title : walkIndex === 0 && data ? data.name : here.hint}</b>
-              {curItem?.sub ? <span>{curItem.sub}</span> : !curItem && walkIndex === 0 ? <span>{here.hint}</span> : null}
-              {items.length > 1 && (
-                <div className="lab-dots" role="group" aria-label={`${here.name} items`}>
-                  {items.map((it, k) => (
-                    <button key={k} type="button" className={k === cur ? "on" : ""} onClick={() => showItem(k, reading)} aria-label={it.title} title={it.title} />
-                  ))}
-                </div>
-              )}
-              {canOpen && (
-                <button type="button" className="lab-open" onClick={() => openRef.current?.()}>
-                  Open <kbd>↵</kbd>
-                </button>
-              )}
+              <b>{walkIndex === 0 && data ? data.name : here.name}</b>
+              <span>{here.hint}</span>
             </div>
-            <button type="button" className="lab-step next" onClick={() => walk(1)} disabled={atEnd && lastItem} aria-label={`Next: ${nextLabel}`}>
+            <button type="button" className="lab-step next" onClick={() => walk(1)} disabled={atEnd} aria-label={`Next: ${nextLabel}`}>
               <em>{nextLabel}</em>
               <span aria-hidden="true">→</span>
             </button>

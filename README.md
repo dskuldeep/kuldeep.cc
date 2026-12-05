@@ -29,9 +29,10 @@ Publishing is instant: no rebuilds.
   (three.js, pmndrs postprocessing, GSAP; styles in `src/app/lab.css`). `engine.js` builds the
   scene from `/api/lab` (`src/lib/lab.ts`), so posts and projects added in /admin appear as
   notebooks and bell jars on the next load. The walk starts at the left end of the bench and goes
-  section by section (Start, Writing, Data, Experiment, Projects, About); Next/Back, arrow keys,
-  scroll and swipe step through each section's items before moving on. Each section is a URL;
-  item pages open in a sheet over the scene. The server still renders every page as plain HTML for SEO. Bots, reduced-motion
+  section by section (Start, Writing, Data, Experiment, Projects, About); the walk bar, arrow
+  keys, scroll and swipe move between sections. Inside a section, hovering (or tapping) an item
+  shows its title and clicking opens its page in a sheet over the scene. A crew of decorative
+  agents (`agents.js`) works around the bench. The server still renders every page as plain HTML for SEO. Bots, reduced-motion
   users, browsers without WebGL2 and anyone who picks "Plain view" get the plain site
   (`LAB_BOOT` in `stations.ts` decides before first paint).
 

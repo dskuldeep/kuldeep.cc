@@ -15,10 +15,10 @@ export const STATION_X: Record<Station, number> = {
 
 export const WALK: { station: Station; href: string; name: string; hint: string }[] = [
   { station: "home", href: "/", name: "Start", hint: "Walk the bench left to right: press →, scroll or swipe" },
-  { station: "writing", href: "/writing", name: "Writing", hint: "Essays, one notebook each" },
-  { station: "data", href: "/data", name: "Data", hint: "Open datasets. Liquid level is record count" },
-  { station: "robots", href: ROBOTS_PATH, name: "Experiment", hint: "10,000 sites, one particle each" },
-  { station: "projects", href: "/projects", name: "Projects", hint: "One bell jar per project" },
+  { station: "writing", href: "/writing", name: "Writing", hint: "Hover a notebook for its title, click to read" },
+  { station: "data", href: "/data", name: "Data", hint: "Hover a jar for its title, click to open" },
+  { station: "robots", href: ROBOTS_PATH, name: "Experiment", hint: "Sort 10,000 sites with the console on the collider" },
+  { station: "projects", href: "/projects", name: "Projects", hint: "Hover a jar for the project, click for more" },
   { station: "about", href: "/about", name: "About", hint: "Who runs this lab" },
 ];
 

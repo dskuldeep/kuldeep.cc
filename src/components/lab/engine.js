@@ -13,6 +13,7 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 import { EffectComposer, RenderPass, EffectPass, BloomEffect, DepthOfFieldEffect, VignetteEffect, NoiseEffect, ToneMappingEffect, ToneMappingMode, BlendFunction, SMAAEffect, ChromaticAberrationEffect } from 'postprocessing';
 import { gsap } from 'gsap';
 import { STATION_X } from './stations';
+import { buildAgents } from './agents';
 
 /**
  * @typedef {import('@/lib/lab').LabData} LabData
@@ -42,7 +43,7 @@ let scene, camera, composer, dof, CAM, LAMP, spot, bulbMat, dust, P, screen = nu
 const pick = [], jars = [], books = [], bells = [];
 const mouse = { x: 0, y: 0, sx: 0, sy: 0 }; let dragX = 0;
 const view = { offX: 0, offY: 0 };
-let station = null, focus = { post: null, dataset: null, project: null, open: false }, sheetOpen = false, disposed = false, raf = 0;
+let station = null, focus = { post: null, dataset: null, project: null, open: false }, sheetOpen = false, disposed = false;
 const killers = [];
 const on = (t, ev, fn, o) => { t.addEventListener(ev, fn, o); killers.push(() => t.removeEventListener(ev, fn, o)); };
 
@@ -149,7 +150,7 @@ const build = () => {
     liq.position.y = .02; liq.scale.y = lv; liq.userData.lv = lv; g.add(liq);
     const gl = new THREE.Mesh(jarG, glass); g.add(gl);
     const ck = shadowy(new THREE.Mesh(corkG, M(0x2a2d32, { roughness: .8 }))); ck.position.y = .97; g.add(ck);
-    const t = canvasTex(256, 128, (c, w, h) => { c.fillStyle = '#efede6'; c.fillRect(0, 0, w, h); c.fillStyle = red ? '#d8261b' : '#1a1c20'; c.font = '600 32px "Inter Tight", Inter, sans-serif'; c.fillText(s.records.toLocaleString('en-US'), 18, 50); c.fillStyle = '#4a4f57'; c.font = '500 19px Inter, sans-serif'; wrapText(c, s.title, 18, 84, 224, 22); });
+    const t = canvasTex(256, 128, (c, w, h) => { c.fillStyle = '#efede6'; c.fillRect(0, 0, w, h); c.fillStyle = red ? '#d8261b' : '#1a1c20'; c.font = '600 23px "Inter Tight", Inter, sans-serif'; wrapText(c, s.title, 18, 38, 222, 27); });
     const lab = new THREE.Mesh(new THREE.CylinderGeometry(.208, .208, .16, 32, 1, true, -.75, 1.5), new THREE.MeshStandardMaterial({ map: t, roughness: .8, side: THREE.DoubleSide })); lab.position.y = .36; lab.rotation.y = 0; g.add(lab);
     const sh = new THREE.Mesh(new THREE.CylinderGeometry(.19, .19, .9, 16), new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false })); sh.position.y = .45; sh.castShadow = true; g.add(sh);
     if (red) { const pl = new THREE.PointLight(0xff3b2e, 1.2, 1.4, 2); pl.position.y = .4; g.add(pl); g.userData.light = pl; }
@@ -267,6 +268,7 @@ const drawScreen = (k = -1) => {
 /* ---------------- framing ---------------- */
 const applyOffset = () => { const w = innerWidth, h = innerHeight; if (view.offX || view.offY) camera.setViewOffset(w, h, view.offX, view.offY, w, h); else camera.clearViewOffset(); camera.updateProjectionMatrix(); };
 const fit = () => {
+  TAGS.forEach(t => { t.bh = 0; });
   const w = innerWidth, h = innerHeight; R.setSize(w, h, false); composer.setSize(w, h);
   camera.aspect = w / h; camera.zoom = Math.min(1, camera.aspect / (w <= 860 ? 1.0 : 1.5)); applyOffset();
 };
@@ -286,32 +288,41 @@ const VIEWS = {
   projects: { p: [6.4, 2.0, 4.2], t: [6.4, 0.55, 0], f: 32 },
   about: { p: [9.25, 1.5, 2.9], t: [9.2, 0.8, 0], f: 30 },
 };
+/** Marker point on top of a group of objects: their centre, at height y. */
+const anchor = (objs, y, fallback) => {
+  if (!objs.length) return fallback;
+  const c = objs.reduce((a, o) => [a[0] + o.position.x, a[1] + o.position.z], [0, 0]);
+  return [c[0] / objs.length, y, c[1] / objs.length];
+};
 const buildTags = () => {
+  crew.forEach(a => tag(['home', 'writing', 'data', 'robots', 'projects', 'about'], [0, 0, 0], 'label agent', `<b>${esc(a.tip.split(' · ')[0])}</b><span>${esc(a.tip.split(' · ')[1] || '')}</span>`, { obj: a.g, dy: a.dy }));
   tag(['home'], [-4.2, 3.0, -2.2], 'sign', `<p class="lab-h1">${esc(D.name)}</p><p>${esc(D.tagline)}</p><span>${esc(D.role)} · welcome to the lab</span>`);
-  [['writing', '/writing', 'Writing', `${D.posts.length} notebooks`, [-5.6, .55, -.1]], ['data', '/data', 'Data', `${D.datasets.length} specimen jars`, [-1.5, 1.35, -.2]], ['robots', D.robots.path, 'Experiment', 'the particle collider', [2.8, .95, -.2]], ['projects', '/projects', 'Projects', `${D.projects.length} bell jars`, [6.4, 1.95, 0]], ['about', '/about', 'About', 'the lab badge', [9.2, .75, 0]]]
+  [['writing', '/writing', 'Writing', `${D.posts.length} essays`, anchor(books, .12, [-5.6, .1, 0])], ['data', '/data', 'Data', `${D.datasets.length} datasets`, anchor(jars, 1.08, [-1.5, 1.05, 0])], ['robots', D.robots.path, 'Experiment', 'who blocks AI crawlers', [2.8, .62, 0]], ['projects', '/projects', 'Projects', `${D.projects.length} projects`, anchor(bells, .82, [6.4, .82, 0])], ['about', '/about', 'About', 'who runs this lab', [9.2, 1.12, 0]]]
     .forEach(([, href, name, sub, at], i) => tag(['home'], at, 'marker', `<a href="${href}"><b><em>${i + 1}</em>${name}</b><span>${sub}</span></a>`, { order: i + 1 }));
-  tag(['writing'], [-5.6, .9, -1.7], 'head', `<b>Notebooks</b>`);
+  tag(['writing'], [-5.6, .9, -1.7], 'head', `<b>Writing</b>`);
   books.forEach((b, i) => { const p = D.posts[i]; tag(['writing'], [0, 0, 0], 'label book', `<a href="/writing/${esc(p.slug)}" data-b="${i}"><b>${esc(p.title)}</b><span>${esc(p.kind)}</span></a>`, { obj: b, dy: .22, order: i + 1, cls: i === 0 ? 'hot' : '' }); });
-  tag(['data'], [-1.5, 1.5, -1.0], 'head', `<b>Specimens</b>`);
-  jars.forEach((j, i) => { const s = D.datasets[i]; tag(['data'], [0, 0, 0], 'label jar', `<a href="${esc(s.path)}" data-j="${i}" aria-label="${esc(s.title)}, ${s.records} records"><b>${s.records.toLocaleString('en-US')}</b><span>${esc(s.title)}${i == RI ? ' · run it' : ''}</span></a>`, { obj: j, dy: 1.12 + (i < 5 ? .12 : 0), order: i + 1, cls: i == RI ? 'hot' : '' }); });
+  tag(['data'], [-1.5, 1.5, -1.0], 'head', `<b>Data</b>`);
+  jars.forEach((j, i) => { const s = D.datasets[i]; tag(['data'], [0, 0, 0], 'label jar', `<a href="${esc(s.path)}" data-j="${i}"><b>${esc(s.title)}</b></a>`, { obj: j, dy: 1.12 + (i < 5 ? .12 : 0), order: i + 1, cls: i == RI ? 'hot' : '' }); });
   tag(['robots'], [2.8, 1.75, -1.25], 'readout', `<p class="k">Experiment · robots.txt study</p><b class="big" data-num>${fmt(STEPS[0].n)}</b><p data-cap>${esc(STEPS[0].caption)}</p>`, { sheet: true });
+  tag(['robots'], [2.8, .08, 1.5], 'console', `<div class="steps" role="group" aria-label="Sort the particles">${STEPS.map((s, i) => `<button type="button" data-k="${i}" aria-pressed="${i == 0}">${esc(s.label)}</button>`).join('')}</div>`, { order: 2, sheet: true });
   bells.forEach((b, i) => { const p = D.projects[i]; tag(['projects'], [0, 0, 0], 'label bell', `<button type="button" data-project="${p.id}"><b>${esc(p.title)}</b><span>${esc((p.description || '').slice(0, 90))}</span></button>`, { obj: b, dy: 1.0 * b.scale.y, order: i + 1 }); });
 };
 const V3 = new THREE.Vector3();
 const placeTags = () => {
   const w = innerWidth, h = innerHeight, small = w <= 860;
+  for (const t of TAGS) if (!t.bh && (t.el.classList.contains('on') || t.el.classList.contains('out'))) { t.bh = t.el.lastElementChild.offsetHeight; t.bw = t.el.lastElementChild.offsetWidth; }
   for (const t of TAGS) {
     const cl = t.el.classList; if (!cl.contains('on') && !cl.contains('out')) continue;
     if (t.obj) V3.set(t.obj.position.x, t.obj.position.y + t.dy + (t.obj.userData.inner ? t.obj.userData.inner.position.y : 0), t.obj.position.z); else V3.copy(t.at);
     V3.project(camera);
     let x = (V3.x * .5 + .5) * w, y = (-V3.y * .5 + .5) * h, hide = V3.z > 1;
-    const bh = t.el.lastElementChild.offsetHeight;
+    const bh = t.bh || 0;
     if (cl.contains('marker')) { if (x < 50 || x > w - 50) hide = true; }
     else if (cl.contains('label')) { x = Math.max(70, Math.min(w - 70, x)); y = Math.max(bh + (small ? 120 : 136), Math.min(h - 160, y)); }
     if (cl.contains('sign') || cl.contains('head') || cl.contains('readout')) y = Math.max(y, bh + (small ? 84 : 110));
-    if (cl.contains('sign')) { const bw2 = t.el.lastElementChild.offsetWidth / 2; x = Math.max(bw2 + 8, Math.min(w - bw2 - 8, x)); }
+    if (cl.contains('sign')) { const bw2 = (t.bw || 0) / 2; x = Math.max(bw2 + 8, Math.min(w - bw2 - 8, x)); }
     if (cl.contains('console')) y = Math.min(y, h - bh - (small ? 84 : 96) - view.offY * 2);
-    t.el.style.transform = `translate3d(${x.toFixed(1)}px,${y.toFixed(1)}px,0)`; t.el.style.visibility = hide ? 'hidden' : '';
+    const tf = `translate3d(${x.toFixed(1)}px,${y.toFixed(1)}px,0)`; if (tf !== t.tf) { t.el.style.transform = tf; t.tf = tf; } const vis = hide ? 'hidden' : ''; if (vis !== t.vis) { t.el.style.visibility = vis; t.vis = vis; }
   }
 };
 const tagVisible = t => t.stations.includes(station) && (!sheetOpen || (t.sheet && innerWidth > 860));
@@ -355,7 +366,7 @@ const setRoute = r => {
   const dur = moveCamera(near);
   const fo = focus.post != null ? books.find(b => b.userData.slug === focus.post) : focus.dataset != null && station === 'data' ? jars[focus.dataset] : focus.project != null && station === 'projects' ? bells[focus.project] : null;
   TAGS.forEach(t => { if (t.obj) t.el.classList.toggle('sel', t.obj === fo); });
-  layer.classList.toggle('has-sel', !!fo);
+  selObj = fo;
   books.forEach(b => gsap.to(b.userData, { lift: !focus.open && b === fo ? .12 : 0, duration: RM ? 0 : .7, ease: 'power3.out' }));
   bells.forEach((b, i) => gsap.to(b.userData, { lift: station === 'projects' && focus.project === i ? .1 : 0, duration: RM ? 0 : .8, ease: 'power3.out' }));
   books.forEach(b => { const o = focus.open && focus.post != null && b.userData.slug === focus.post; gsap.to(b.userData.inner.position, { y: o ? .38 : 0, duration: RM ? 0 : 1.3, ease: 'power3.inOut', delay: o && !near ? dur * .4 : 0 }); gsap.to(b.userData.inner.rotation, { x: o ? .7 : 0, duration: RM ? 0 : 1.3, ease: 'power3.inOut', delay: o && !near ? dur * .4 : 0 }); });
@@ -403,13 +414,14 @@ const sortTo = k => {
 };
 
 /* ---------------- input ---------------- */
-let hovered = null;
+let hovered = null, selObj = null, crew = [], agentHl = null;
 const tagFor = g => TAGS.find(t => t.obj === g);
 const hover = g => {
   if (hovered === g) return;
-  if (hovered) { gsap.to(hovered.userData, { lift: 0, duration: .5, ease: 'power3.out' }); const t = tagFor(hovered); if (t) t.el.classList.remove('hl'); }
-  hovered = g; if (g) { gsap.to(g.userData, { lift: g.userData.liq ? .12 : .07, duration: .6, ease: 'elastic.out(1,.6)' }); const t = tagFor(g); if (t) t.el.classList.add('hl'); }
+  if (hovered) { gsap.to(hovered.userData, { lift: hovered === selObj && !focus.open ? (hovered.userData.liq ? .14 : .12) : 0, duration: .5, ease: 'power3.out' }); const t = tagFor(hovered); if (t) t.el.classList.remove('hl'); }
+  hovered = g; if (g) { gsap.to(g.userData, { lift: g.userData.liq ? .12 : .07, duration: .6, ease: 'power3.out' }); const t = tagFor(g); if (t) t.el.classList.add('hl'); }
 };
+const hoverAgent = g => { if (agentHl === g) return; if (agentHl) { const t = tagFor(agentHl); if (t) t.el.classList.remove('hl'); } agentHl = g; if (g) { const t = tagFor(g); if (t) t.el.classList.add('hl'); } };
 on(layer, 'mouseover', e => { const a = e.target.closest('[data-j],[data-b]'); hover(a ? (a.dataset.j != null ? jars[+a.dataset.j] : books[+a.dataset.b]) : null); });
 on(layer, 'click', e => {
   const b = e.target.closest('.steps button'); if (b) { sortTo(+b.dataset.k); return; }
@@ -421,14 +433,17 @@ const hitAt = (x, y) => { ndc.set(x / innerWidth * 2 - 1, -(y / innerHeight * 2 
 on(window, 'pointermove', e => {
   mouse.x = e.clientX / innerWidth * 2 - 1; mouse.y = e.clientY / innerHeight * 2 - 1;
   if (downX != null) { dragX += (e.clientX - downX) * .0015; moved += Math.abs(e.clientX - downX); downX = e.clientX; }
-  if (e.target !== opts.canvas) return; const o = hitAt(e.clientX, e.clientY); hover(o && o.userData.base !== undefined ? o : null); opts.canvas.style.cursor = o ? 'pointer' : '';
+  if (e.target !== opts.canvas) return; const o = hitAt(e.clientX, e.clientY); hover(o && o.userData.base !== undefined ? o : null); hoverAgent(o && o.userData.agent ? o : null); opts.canvas.style.cursor = o && !o.userData.agent ? 'pointer' : '';
 });
 on(opts.canvas, 'pointerdown', e => { downX = downX0 = e.clientX; moved = 0; });
 on(window, 'pointerup', e => {
   const dx = e.clientX - downX0, wasDrag = moved > 8; downX = null;
   if (e.target !== opts.canvas) return;
   if (wasDrag) { if (Math.abs(dx) > 70) opts.walk(dx < 0 ? 1 : -1); return; }
-  const o = hitAt(e.clientX, e.clientY); if (!o) return;
+  const o = hitAt(e.clientX, e.clientY); if (!o) { hover(null); hoverAgent(null); return; }
+  // touch has no hover: the first tap shows the title, the next one opens
+  if (o.userData.agent) { hoverAgent(o); return; }
+  if (e.pointerType !== 'mouse' && hovered !== o && o.userData.base !== undefined) { hover(o); return; }
   if (o.userData.project != null) opts.openProject(o.userData.project); else if (o.userData.go) opts.navigate(o.userData.go);
 });
 on(window, 'resize', fit);
@@ -436,8 +451,8 @@ on(window, 'resize', fit);
 /* ---------------- frame loop ---------------- */
 const tick = dt => {
   clock += dt;
-  mouse.sx += (mouse.x - mouse.sx) * Math.min(1, dt * 2.2); mouse.sy += (mouse.y - mouse.sy) * Math.min(1, dt * 2.2); dragX *= Math.pow(.2, dt);
-  camera.position.copy(CAM.p); camera.position.x += mouse.sx * .16 + dragX * 2; camera.position.y += -mouse.sy * .08 + Math.sin(clock * .7) * .01;
+  mouse.sx += (mouse.x - mouse.sx) * Math.min(1, dt * 1.5); mouse.sy += (mouse.y - mouse.sy) * Math.min(1, dt * 1.5); dragX *= Math.pow(.2, dt);
+  camera.position.copy(CAM.p); camera.position.x += mouse.sx * .06 + dragX * 2; camera.position.y += -mouse.sy * .03;
   camera.fov = CAM.f; camera.updateProjectionMatrix(); camera.lookAt(CAM.t);
   dof.target.copy(CAM.t);
   spot.intensity = Math.min(spot.intensity + dt * (RM ? 999 : 30), 42); bulbMat.emissiveIntensity = spot.intensity / 3.2;
@@ -447,6 +462,7 @@ const tick = dt => {
   bells.forEach((b, i) => { b.position.y = b.userData.lift; b.userData.obj.rotation.set(clock * (.3 + i * .07), clock * (.6 + i * .05), 0); });
   const jl = jars[RI].userData.light; if (jl) jl.intensity = 1.2 * jars[RI].userData.liq.scale.y / jars[RI].userData.liq.userData.lv;
   LAMP.userData.badge.rotation.y = Math.sin(clock * .5) * .14;
+  if (!RM) crew.forEach(a => a.update(clock, dt));
   const dp = dust.geometry.attributes.position.array; for (let i = 0; i < dp.length; i += 3) { dp[i + 1] += dt * .05; if (dp[i + 1] > 3.2) dp[i + 1] = 0; dp[i] += Math.sin(clock * .3 + i) * dt * .012; }
   dust.position.x = LAMP.position.x; dust.geometry.attributes.position.needsUpdate = true;
   const { N, pos, colr, size, ang, spd, ts, T, TC, TS, rate } = P, st = P.state, Mo = P.mouth;
@@ -473,17 +489,17 @@ const tick = dt => {
 };
 
 /* ---------------- boot ---------------- */
-build(); buildTags(); drawScreen(-1); fit();
-let last = performance.now();
-const loop = now => { if (disposed) return; raf = requestAnimationFrame(loop); const dt = Math.min((now - last) / 1000, .05); last = now; if (document.hidden) return; tick(dt); };
-raf = requestAnimationFrame(loop);
+build(); crew = buildAgents(scene, { pick, shadows: !MOBILE }); if (RM) crew.forEach(a => a.update(1, 0)); buildTags(); drawScreen(-1); fit();
+// one clock: frames are drawn from GSAP's ticker, right after tweens update, so the camera never lags a frame behind
+const loop = (time, deltaTime) => { if (disposed || document.hidden) return; tick(Math.min(deltaTime / 1000, .05)); };
+gsap.ticker.add(loop);
 
 return {
   setRoute,
   setStep: k => sortTo(k),
   setSheet,
   dispose() {
-    disposed = true; cancelAnimationFrame(raf); killers.forEach(k => k()); if (tl) tl.kill(); gsap.globalTimeline.clear();
+    disposed = true; gsap.ticker.remove(loop); killers.forEach(k => k()); if (tl) tl.kill(); gsap.globalTimeline.clear();
     TAGS.forEach(t => t.el.remove());
     scene.traverse(o => { if (o.geometry) o.geometry.dispose(); const m = o.material; (Array.isArray(m) ? m : m ? [m] : []).forEach(x => { for (const k in x) if (x[k] && x[k].isTexture) x[k].dispose(); x.dispose(); }); });
     composer.dispose(); R.dispose();
