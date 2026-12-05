@@ -72,7 +72,8 @@ Local secrets live in `.dev.vars` (git-ignored): `ADMIN_PASSWORD`, `SESSION_SECR
 
 Cloudflare Workers Builds is connected to this repo: every push to `main` is built by Cloudflare
 (and deployed, unless that is switched off in the Worker's build settings), and pushes to other
-branches get a build check on their pull request. There is no GitHub Actions workflow. You can also
+branches get a preview build, reported as the "Workers Builds" check and a bot comment on their pull
+request. If builds fail with a "build token" error, set a new API token in the Worker's Settings > Build. There is no GitHub Actions workflow. You can also
 deploy by hand:
 
 ```sh
