@@ -70,7 +70,10 @@ Local secrets live in `.dev.vars` (git-ignored): `ADMIN_PASSWORD`, `SESSION_SECR
 
 ## Deploying
 
-Deploys are manual from a local machine; there is no CI.
+Cloudflare Workers Builds is connected to this repo: every push to `main` is built by Cloudflare
+(and deployed, unless that is switched off in the Worker's build settings), and pushes to other
+branches get a build check on their pull request. There is no GitHub Actions workflow. You can also
+deploy by hand:
 
 ```sh
 npm run deploy:preview   # preview deployment
