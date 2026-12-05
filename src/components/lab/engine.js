@@ -366,11 +366,8 @@ const setRoute = r => {
   const dur = moveCamera(near);
   const fo = focus.post != null ? books.find(b => b.userData.slug === focus.post) : focus.dataset != null && station === 'data' ? jars[focus.dataset] : focus.project != null && station === 'projects' ? bells[focus.project] : null;
   TAGS.forEach(t => { if (t.obj) t.el.classList.toggle('sel', t.obj === fo); });
-  selObj = fo;
-  books.forEach(b => gsap.to(b.userData, { lift: !focus.open && b === fo ? .12 : 0, duration: RM ? 0 : .7, ease: 'power3.out' }));
-  bells.forEach((b, i) => gsap.to(b.userData, { lift: station === 'projects' && focus.project === i ? .1 : 0, duration: RM ? 0 : .8, ease: 'power3.out' }));
+  selObj = fo; if (!near) { hover(null); hoverAgent(null); }
   books.forEach(b => { const o = focus.open && focus.post != null && b.userData.slug === focus.post; gsap.to(b.userData.inner.position, { y: o ? .38 : 0, duration: RM ? 0 : 1.3, ease: 'power3.inOut', delay: o && !near ? dur * .4 : 0 }); gsap.to(b.userData.inner.rotation, { x: o ? .7 : 0, duration: RM ? 0 : 1.3, ease: 'power3.inOut', delay: o && !near ? dur * .4 : 0 }); });
-  jars.forEach((j, i) => { if (i !== RI) gsap.to(j.userData, { lift: station === 'data' && focus.dataset === i ? .14 : 0, duration: RM ? 0 : .8, ease: 'power3.out', delay: near ? 0 : dur * .5 }); });
   const rl = jars[RI].userData.liq;
   if (station === 'robots' && prev !== 'robots') {
     if (prev === 'data') pour(dur); else { P.state = 'orbit'; gsap.delayedCall(RM ? 0 : dur * .9, () => sortTo(0)); }
@@ -394,7 +391,7 @@ const pour = dur => {
   P.state = 'flow'; for (let i = 0; i < P.N; i++) P.ts[i] = now + (RM ? 0 : (i / P.N) * 1.7 + rnd() * .15);
   P.flowEnd = now + (RM ? 0 : 2.9);
   gsap.to(rl.scale, { y: .04, duration: RM ? 0 : 1.8, ease: 'power1.in', delay: RM ? 0 : dur * .55 });
-  gsap.to(j.userData, { lift: .14, duration: RM ? 0 : .5, yoyo: true, repeat: 1, delay: RM ? 0 : dur * .35, ease: 'power2.inOut' });
+  gsap.fromTo(j.userData, { pour: 0 }, { pour: .14, duration: RM ? 0 : .5, yoyo: true, repeat: 1, delay: RM ? 0 : dur * .35, ease: 'power2.inOut', overwrite: true });
 };
 const sortTo = k => {
   if (station !== 'robots') return; const s = STEPS[k];
@@ -418,8 +415,8 @@ let hovered = null, selObj = null, crew = [], agentHl = null;
 const tagFor = g => TAGS.find(t => t.obj === g);
 const hover = g => {
   if (hovered === g) return;
-  if (hovered) { gsap.to(hovered.userData, { lift: hovered === selObj && !focus.open ? (hovered.userData.liq ? .14 : .12) : 0, duration: .5, ease: 'power3.out' }); const t = tagFor(hovered); if (t) t.el.classList.remove('hl'); }
-  hovered = g; if (g) { gsap.to(g.userData, { lift: g.userData.liq ? .12 : .07, duration: .6, ease: 'power3.out' }); const t = tagFor(g); if (t) t.el.classList.add('hl'); }
+  if (hovered) { const t = tagFor(hovered); if (t) t.el.classList.remove('hl'); }
+  hovered = g; if (g) { const t = tagFor(g); if (t) t.el.classList.add('hl'); }
 };
 const hoverAgent = g => { if (agentHl === g) return; if (agentHl) { const t = tagFor(agentHl); if (t) t.el.classList.remove('hl'); } agentHl = g; if (g) { const t = tagFor(g); if (t) t.el.classList.add('hl'); } };
 on(layer, 'mouseover', e => { const a = e.target.closest('[data-j],[data-b]'); hover(a ? (a.dataset.j != null ? jars[+a.dataset.j] : books[+a.dataset.b]) : null); });
@@ -435,6 +432,7 @@ on(window, 'pointermove', e => {
   if (downX != null) { dragX += (e.clientX - downX) * .0015; moved += Math.abs(e.clientX - downX); downX = e.clientX; }
   if (e.target !== opts.canvas) return; const o = hitAt(e.clientX, e.clientY); hover(o && o.userData.base !== undefined ? o : null); hoverAgent(o && o.userData.agent ? o : null); opts.canvas.style.cursor = o && !o.userData.agent ? 'pointer' : '';
 });
+on(opts.canvas, 'pointerleave', () => { hover(null); hoverAgent(null); });
 on(opts.canvas, 'pointerdown', e => { downX = downX0 = e.clientX; moved = 0; });
 on(window, 'pointerup', e => {
   const dx = e.clientX - downX0, wasDrag = moved > 8; downX = null;
@@ -457,9 +455,11 @@ const tick = dt => {
   dof.target.copy(CAM.t);
   spot.intensity = Math.min(spot.intensity + dt * (RM ? 999 : 30), 42); bulbMat.emissiveIntensity = spot.intensity / 3.2;
   LAMP.userData.cone.material.opacity = .07 * Math.min(1, spot.intensity / 42);
-  books.forEach(b => { b.position.y = b.userData.lift; });
-  jars.forEach(j => { j.position.y = j.userData.base + j.userData.lift; });
-  bells.forEach((b, i) => { b.position.y = b.userData.lift; b.userData.obj.rotation.set(clock * (.3 + i * .07), clock * (.6 + i * .05), 0); });
+  // lifts follow state every frame (hovered, focused), so nothing can be left raised by an interrupted tween
+  const kl = RM ? 1 : Math.min(1, dt * 9), ease = (o, to) => { o.userData.lift += (to - o.userData.lift) * kl; };
+  books.forEach(b => { ease(b, (b === hovered ? .07 : 0) + (!focus.open && b === selObj ? .12 : 0)); b.position.y = b.userData.lift; });
+  jars.forEach((j, i) => { ease(j, (j === hovered ? .12 : 0) + (station === 'data' && focus.dataset === i && i !== RI ? .14 : 0)); j.position.y = j.userData.base + j.userData.lift + (j.userData.pour || 0); });
+  bells.forEach((b, i) => { ease(b, (b === hovered ? .07 : 0) + (station === 'projects' && focus.project === i ? .1 : 0)); b.position.y = b.userData.lift; b.userData.obj.rotation.set(clock * (.3 + i * .07), clock * (.6 + i * .05), 0); });
   const jl = jars[RI].userData.light; if (jl) jl.intensity = 1.2 * jars[RI].userData.liq.scale.y / jars[RI].userData.liq.userData.lv;
   LAMP.userData.badge.rotation.y = Math.sin(clock * .5) * .14;
   if (!RM) crew.forEach(a => a.update(clock, dt));

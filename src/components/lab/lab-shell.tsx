@@ -9,6 +9,11 @@ import { datasetIndexFor, mapPercent, routeOf, WALK, type Station } from "./stat
 
 type Mode = "pending" | "lab" | "plain";
 
+/** How long a section-to-section camera move takes, plus a beat; input is ignored meanwhile. */
+const STEP_LOCK_MS = 1900;
+/** Wheel silence that ends a scroll gesture (trackpad inertia keeps firing for a while). */
+const WHEEL_QUIET_MS = 300;
+
 const NAV = [
   { href: "/writing", label: "Writing", station: "writing" },
   { href: "/data", label: "Data", station: "data" },
@@ -102,6 +107,7 @@ export function LabShell({
   /** Scroll, swipe, arrow keys and the walk bar move from section to section; items are hovered and clicked in the scene. */
   const walk = useCallback((dir: 1 | -1) => toSection(walkIndex + dir), [walkIndex, toSection]);
   const walkRef = useRef(walk);
+  const gesture = useRef({ acc: 0, lock: 0, last: 0, armed: true });
   walkRef.current = walk;
 
   const atStart = walkIndex === 0;
@@ -154,7 +160,12 @@ export function LabShell({
             setCollapsed(false);
             setProject(id);
           },
-          walk: (d) => walkRef.current(d),
+          walk: (d) => {
+            const g = gesture.current;
+            if (performance.now() < g.lock) return;
+            g.lock = performance.now() + STEP_LOCK_MS;
+            walkRef.current(d);
+          },
         });
         setReady(true);
       })
@@ -206,8 +217,15 @@ export function LabShell({
   // Keyboard, wheel: walk the bench when no sheet is reading.
   useEffect(() => {
     if (mode !== "lab") return;
-    let acc = 0;
-    let lock = 0;
+    // Gesture state lives in a ref: this effect re-runs on every route change,
+    // and a fresh lock there let trackpad inertia walk straight past sections.
+    const g = gesture.current;
+    const step = (dir: 1 | -1) => {
+      g.lock = performance.now() + STEP_LOCK_MS;
+      g.armed = false;
+      g.acc = 0;
+      walkRef.current(dir);
+    };
     const inSheet = (t: EventTarget | null) => t instanceof Element && !!t.closest(".lab-sheet, .lab-doc, input, textarea, select");
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
@@ -218,25 +236,27 @@ export function LabShell({
       }
       if (inSheet(e.target) || sheetOpen) return;
 
-      if (["ArrowRight", "ArrowDown", "PageDown"].includes(e.key)) {
-        e.preventDefault();
-        walkRef.current(1);
-      } else if (["ArrowLeft", "ArrowUp", "PageUp"].includes(e.key)) {
-        e.preventDefault();
-        walkRef.current(-1);
-      }
+      const dir = ["ArrowRight", "ArrowDown", "PageDown"].includes(e.key) ? 1 : ["ArrowLeft", "ArrowUp", "PageUp"].includes(e.key) ? -1 : 0;
+      if (!dir) return;
+      e.preventDefault();
+      if (e.repeat || performance.now() < g.lock) return;
+      step(dir);
     };
     const onWheel = (e: WheelEvent) => {
       if (inSheet(e.target) || (e.target instanceof Element && e.target.closest(".lab-tag"))) return;
       e.preventDefault();
+      // One gesture, one section: after a step, wait for the camera move to end
+      // and for the wheel to go quiet (trackpad inertia) before the next one.
       const now = performance.now();
-      if (now < lock) return;
-      acc += e.deltaY + e.deltaX;
-      if (Math.abs(acc) > 70) {
-        walkRef.current(acc > 0 ? 1 : -1);
-        acc = 0;
-        lock = now + 900;
+      const quiet = now - g.last > WHEEL_QUIET_MS;
+      g.last = now;
+      if (quiet) g.armed = true;
+      if (!g.armed || now < g.lock) {
+        g.acc = 0;
+        return;
       }
+      g.acc += Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY : e.deltaX;
+      if (Math.abs(g.acc) > 40) step(g.acc > 0 ? 1 : -1);
     };
     addEventListener("keydown", onKey);
     addEventListener("wheel", onWheel, { passive: false });

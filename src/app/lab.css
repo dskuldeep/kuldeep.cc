@@ -830,3 +830,61 @@ html.lab-on .lab-toggle.under-sheet {
     animation: none;
   }
 }
+
+/* legibility: dark scrims behind the hero sign and the top HUD, so text never sits on bright shelves */
+.lab-tag.sign .box::before {
+  content: "";
+  position: absolute;
+  inset: -48px -90px -40px;
+  z-index: -1;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(6, 7, 9, 0.82), rgba(6, 7, 9, 0.6) 55%, transparent);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  mask: radial-gradient(closest-side, #000 60%, transparent);
+  -webkit-mask: radial-gradient(closest-side, #000 60%, transparent);
+  pointer-events: none;
+}
+.lab-tag.sign .lab-h1,
+.lab-tag.sign p,
+.lab-tag.sign span {
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8), 0 0 24px rgba(0, 0, 0, 0.6);
+}
+.lab-tag.sign span {
+  color: #c3c9d1;
+}
+.lab-stage::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 150px;
+  z-index: 2;
+  pointer-events: none;
+  background: linear-gradient(to bottom, rgba(6, 7, 9, 0.92), rgba(6, 7, 9, 0.6) 60%, transparent);
+}
+.lab-map a span {
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: rgba(8, 9, 11, 0.7);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8);
+}
+.lab-map a {
+  color: #aab1bb;
+}
+
+/* full-bleed blocks (tables, the data center map) size to the sheet, not to the window */
+html.lab-on .lab-sheet .bleed {
+  --bleed: 100%;
+  max-width: 100%;
+}
+html.lab-on .lab-doc.lab-sheet {
+  overflow-x: hidden;
+}
+html.lab-on .lab-sheet img,
+html.lab-on .lab-sheet svg,
+html.lab-on .lab-sheet canvas,
+html.lab-on .lab-sheet iframe {
+  max-width: 100%;
+}
