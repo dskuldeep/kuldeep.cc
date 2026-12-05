@@ -317,6 +317,21 @@ export function LabShell({
               </Link>
             ))}
           </nav>
+          {items.length > 0 && route.station !== "robots" && (
+            <nav className="lab-chips" aria-label={`${here.name}: open an item`}>
+              {items.map((it, k) =>
+                it.href ? (
+                  <Link key={k} href={it.href} scroll={false} className={k === cur ? "on" : ""}>
+                    <span>{it.title}</span>
+                  </Link>
+                ) : (
+                  <button key={k} type="button" className={it.project === project ? "on" : ""} onClick={() => { setCollapsed(false); setProject(it.project ?? null); }}>
+                    <span>{it.title}</span>
+                  </button>
+                ),
+              )}
+            </nav>
+          )}
           <div className="lab-walk">
             <button type="button" className="lab-step" onClick={() => walk(-1)} disabled={atStart} aria-label={`Back: ${prevLabel}`}>
               <span aria-hidden="true">←</span>

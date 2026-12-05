@@ -888,3 +888,60 @@ html.lab-on .lab-sheet canvas,
 html.lab-on .lab-sheet iframe {
   max-width: 100%;
 }
+
+/* phones: a swipeable row of the section's items, one tap opens the page */
+.lab-chips {
+  display: none;
+}
+@media (max-width: 860px), (pointer: coarse) {
+  .lab-chips {
+    position: absolute;
+    z-index: 3;
+    left: 0;
+    right: 0;
+    bottom: 76px;
+    display: flex;
+    gap: 8px;
+    padding: 4px 16px;
+    overflow-x: auto;
+    scrollbar-width: none;
+    touch-action: pan-x;
+    -webkit-overflow-scrolling: touch;
+    mask: linear-gradient(90deg, transparent, #000 16px, #000 calc(100% - 16px), transparent);
+  }
+  .lab-chips::-webkit-scrollbar {
+    display: none;
+  }
+  .lab-chips a,
+  .lab-chips button {
+    flex: none;
+    max-width: 62vw;
+    min-height: 38px;
+    display: inline-flex;
+    align-items: center;
+    padding: 0 14px;
+    border-radius: 999px;
+    border: 1px solid var(--lab-rule);
+    background: rgba(16, 18, 22, 0.82);
+    color: var(--lab-ink);
+    font: 500 13.5px var(--font-sans);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    cursor: pointer;
+  }
+  .lab-chips span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .lab-chips .on {
+    background: var(--lab-ink);
+    color: #0b0c0e;
+  }
+  .lab-stage.with-sheet .lab-chips {
+    display: none;
+  }
+}
